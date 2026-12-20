@@ -14,7 +14,7 @@ $$
 
 Fixing the query leaves a row of possible keys, which is why I use `softmax(dim=-1)`. Scaling by $\sqrt{d_k}$ helps keep dot products from growing too large as the head width increases. Each head here has 32 dimensions, so the divisor is $\sqrt{32}$. The causal mask $M$ excludes future positions.
 
-In the [last-layer heatmap](../../experiments/transformer-from-scratch/results/student.png), Head 2 gives “student” 79.5% of the arrow row. Its output includes $0.795v_{student}$ plus contributions from other positions. Two previous blocks have already given that value some context. The 79.5% tells me how the head mixes vectors. To find the probability of a Chinese character, I still need the vocabulary scores.
+In the [last-layer heatmap](../../experiments/2026-12-transformer-from-scratch/results/student.png), Head 2 gives “student” 79.5% of the arrow row. Its output includes $0.795v_{student}$ plus contributions from other positions. Two previous blocks have already given that value some context. The 79.5% tells me how the head mixes vectors. To find the probability of a Chinese character, I still need the vocabulary scores.
 
 ## Why is there only one W_q for four heads?
 

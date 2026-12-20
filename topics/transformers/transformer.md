@@ -33,4 +33,4 @@ All positions in a block read from the previous layer. Unlike an RNN, the block 
 | Logits | (B, T, 3567) |
 | Argmax IDs across all positions | (B, T) |
 
-During generation I only have the prompt. I read the logits at the arrow, append the ID for 我, and use the row for 我 to predict 是. That one-token shift also tells me how to read [the attention maps](../../experiments/transformer-from-scratch/). To see what the model read before writing 学 in 我是个学生。, I need the row for 个.
+During generation I only have the prompt. I read the logits at the arrow, append the ID for 我, and use the row for 我 to predict 是. That one-token shift also tells me how to read [the attention maps](../../experiments/2026-12-transformer-from-scratch/). To see what the model read before writing 学 in 我是个学生。, I need the row for 个.
