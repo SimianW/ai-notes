@@ -205,6 +205,11 @@ def translate(en_sentence: str, max_new_tokens: int = 18, return_trace: bool = F
         tokens = [itos[i] for i in ids]
         return zh_out, tokens, full_weights[0]  # (H, T, T)
     return zh_out
+if "--probe" in sys.argv:
+    from probe import probe
+    probe(model, stoi, itos, tok_en)
+    sys.exit(0)
+
 import matplotlib.pyplot as plt
 from matplotlib import font_manager
 from collections import defaultdict

@@ -1,24 +1,24 @@
-# 算完 AV，我拿到了什么？
+# What do I have after computing AV?
 
-我最开始卡在一个很具体的地方。假设我已经知道每个词应该看谁，为什么把权重乘上 V 之后，还要做那么多事？
+I could calculate how much attention each word received. What puzzled me was why I still needed so many layers after multiplying those weights by V.
 
-拿这次翻译的输入来说，前缀是 `<bos> translate i am a student . ->`。我只关心最后一个位置，因为下一步就要写出第一个中文字。
+The prompt in my translation experiment is `<bos> translate i am a student . ->`. I’ll start with just the arrow position because the model uses it to predict the first Chinese character.
 
-## 先只算一行
+## Read one row
 
-把 token embedding 和位置编码相加得到 $X$，再用三组线性层得到 $Q,K,V$。同一份输入在这里有三种用途。箭头位置的 query 去和每个位置的 key 做点积，决定从每个位置取多少信息。真正被加权相加的是 value。
+I add positional encodings to the token embeddings to get $X$. Three learned projections turn $X$ into queries, keys and values. The query at the arrow compares itself with each key. The resulting scores decide how much of each value to mix into the output.
 
 $$
 A=\mathrm{softmax}_{\mathrm{row}}\left(\frac{QK^\top}{\sqrt{d_k}}+M\right),\qquad h_i=\sum_j A_{ij}v_j
 $$
 
-固定 query 看一行，列才是所有可选的 key，所以代码写 `softmax(dim=-1)`。除以 $\sqrt{d_k}$ 可以缓和维度增加时点积尺度变大的问题。这里每个 head 有 32 维，分母是 $\sqrt{32}$。
+Fixing the query leaves a row of possible keys, which is why I use `softmax(dim=-1)`. Scaling by $\sqrt{d_k}$ helps keep dot products from growing too large as the head width increases. Each head here has 32 dimensions, so the divisor is $\sqrt{32}$. The causal mask $M$ excludes future positions.
 
-在[实际热力图](../../experiments/transformer-from-scratch/results/student.png)里，最后一层 Head 2 的箭头行把 79.5% 的权重给了 student。也就是说，这一行的输出里有 $0.795v_{student}$，再加上其余位置的贡献。这里的 value 已经经过前两层的上下文处理。**79.5% 描述的是这一次混合，不能读成下一个字有 79.5% 的概率是“学生”。**
+In the [last-layer heatmap](../../experiments/transformer-from-scratch/results/student.png), Head 2 gives “student” 79.5% of the arrow row. Its output includes $0.795v_{student}$ plus contributions from other positions. Two previous blocks have already given that value some context. The 79.5% tells me how the head mixes vectors. To find the probability of a Chinese character, I still need the vocabulary scores.
 
-## 四个 head，为什么代码里只有一个 W_q？
+## Why is there only one W_q for four heads?
 
-我一开始想直接把 Q 写成 `(heads, T, d_head)`。单条句子这么想没问题，写实现时还得保留 batch 维度。这个实验把四组投影的输出拼在同一层里，一次算完，再把它们分开。
+I initially pictured Q as `(heads, T, d_head)`. That works for one sentence. In code I keep the batch dimension and pack the four sets of projection weights into a single linear layer. Each head gets its own slice of the output.
 
 ```text
 X                 (B, T, 128)
@@ -29,6 +29,6 @@ Q @ Kᵀ            (B, 4, T, T)
 A @ V             (B, 4, T, 32)
 ```
 
-每个 head 都保留了全部 T 个位置。合并时先把位置维换回来，再拼成 128 维。即使拼完已经是 128 维，输出投影 $W_o$ 仍然有用，它能学习怎样组合不同 head 的特征。残差相加要求的是两条分支最终形状一致。
+Each head sees all T positions. I transpose back and concatenate the four outputs to recover 128 features per position. Even though the width already matches the residual stream, $W_o$ can still learn how to combine features across heads.
 
-所以 $AV$ 给了我每个位置更新表示所需的信息。接下来要看[这些表示如何变成下一个字](transformer.md)。
+Now I have an update for each position. [How does that become the next character?](transformer.md)

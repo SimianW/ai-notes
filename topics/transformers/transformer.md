@@ -1,36 +1,36 @@
-# 一条句子，怎么同时做多个预测？
+# How can one sentence produce several predictions at once?
 
-我曾经以为，要同时预测“我、是、个、学”，就得把四个不同长度的前缀分别喂给模型。真正让我想通的是把训练数据的两行对齐。
+I thought I had to feed the model four separate prefixes to predict 我, 是, 个 and 学. Lining up the inputs and training targets made the shift obvious.
 
-| 当前位置 | … | -> | 我 | 是 | 个 | 学 | 生 | 。 |
+| Current token | … | -> | 我 | 是 | 个 | 学 | 生 | 。 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 要预测的 token | 忽略 | 我 | 是 | 个 | 学 | 生 | 。 | EOS |
+| Target | ignored | 我 | 是 | 个 | 学 | 生 | 。 | EOS |
 
-训练时正确答案已经在手上。每个位置都能同时做一次预测，前提是它不能偷看右边的答案。这里有两个容易混在一起的操作。
+During training I already have the reference translation. I can compute every prediction in parallel as long as each position cannot read its answer. Two masks do different jobs here.
 
-- **Causal mask** 管能看到什么。把主对角线上方的 score 设成负无穷，softmax 后这些权重就是零。“个”这一行能看见“个”，还看不到“学”。
-- **Loss mask** 管哪些地方计分。英文提示部分的标签设为 `-100`，从箭头位置开始计分。英文依然能通过 attention 影响中文预测，也会收到梯度。
+- **The causal mask controls visibility.** Scores above the main diagonal become negative infinity before softmax. The row for 个 can read 个 and everything before it. It cannot read 学 yet.
+- **The loss mask controls scoring.** Prompt labels before the arrow are set to `-100`. The first scored prediction comes from the arrow. English tokens still influence those predictions through attention and receive gradients.
 
-所以 batch 可以只有一条句子。T 这一维已经装下了不同前缀的预测任务。
+Even with a batch size of one, the T dimension holds a prediction for every prefix.
 
-## 从一层到整个模型
+## Following a token through the decoder
 
-我把 Lecture 20 的位置编码和 Lecture 21 的 decoder 放回同一条路径里。位置 $t$ 决定查哪一行位置向量，维度 $d$ 决定这个向量有多宽。正弦和余弦在不同维度使用不同频率，向量加到 embedding 上，长度和宽度都保持不变。
+I add a sinusoidal position vector to each embedding. Position $t$ selects a row in the encoding table. The model width determines how many features that row contains. Pairs of features use sine and cosine at different frequencies, so adding the position signal preserves the shape of the input.
 
-这个 lab 用的是三层 post-norm decoder。每层先用 [self-attention](self-attention.md) 在位置之间交换信息，再用同一套前馈网络逐位置处理特征。两步都保留残差连接。
+My decoder has three post-norm blocks. In each one, [self-attention](self-attention.md) exchanges information across positions. A shared feed-forward network then processes each position separately. Both updates have residual connections.
 
 ```python
 x = ln1(x + dropout(attention_output))
 x = ln2(x + dropout(ffn(x)))
 ```
 
-同一层里的各位置读取上一层的表示，可以并行计算。这里没有像 RNN 那样等本层前一个 hidden state 算完。最后再用与 embedding 共享权重的输出层，得到每个位置对词表中每个 token 的打分。
+All positions in a block read from the previous layer. Unlike an RNN, the block can process them without waiting for the previous position in the same layer. The output layer shares its weights with the embedding table and scores each vocabulary entry.
 
-| 张量 | 这次实验的形状 |
+| Tensor | Shape in this run |
 | --- | --- |
-| 输入 ID | (B, T) |
-| 最后一层表示 | (B, T, 128) |
+| Input IDs | (B, T) |
+| Final hidden states | (B, T, 128) |
 | Logits | (B, T, 3567) |
-| 每个位置取 argmax 后的 ID | (B, T) |
+| Argmax IDs across all positions | (B, T) |
 
-生成时还没有中文答案。先取箭头位置的 logits，选出“我”，把它的 ID 接回输入。下一轮读取“我”那一行，预测“是”。这也解释了[热力图](../../experiments/transformer-from-scratch/)最容易读错的一点：想知道模型写“学”之前看了哪里，要去找“个”那一行。
+During generation I only have the prompt. I read the logits at the arrow, append the ID for 我, and use the row for 我 to predict 是. That one-token shift also tells me how to read [the attention maps](../../experiments/transformer-from-scratch/). To see what the model read before writing 学 in 我是个学生。, I need the row for 个.
