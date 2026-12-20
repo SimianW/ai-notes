@@ -19,4 +19,5 @@ Personal AI learning log, concept notes, paper summaries, and runnable experimen
 
 ## Current Focus
 
-- _Add what you're studying right now._
+- [CS479 · Self-attention and Transformers](courses/CS479/) — from a single attention row to next-token prediction.
+- [English → Chinese translation](experiments/2026-12-transformer-from-scratch/) — training curves, attention maps, and a number-preservation test.
